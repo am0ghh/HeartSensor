@@ -6,8 +6,8 @@
 #include "MAX30105.h"
 #include "heartRate.h"
 
-const char* ssid = "iphone";         
-const char* password = "amoghthiagarajan"; 
+const char* ssid = "YOUR_SSID_HERE";         
+const char* password = "YOUR_PASSWORD_HERE"; 
 
 MAX30105 particleSensor;
 WebSocketsServer webSocket = WebSocketsServer(81);
