@@ -1,62 +1,71 @@
-# HeartSensor: A Real-Time ESP32 Heart Rate & SpO2 Monitor
+# HeartSensor: ESP32 Heart-Rate Monitor with Live Web Dashboard
 
-An AI-integrated health monitor that captures live physiological data using a MAX30102 sensor and streams it over a custom WebSocket protocol to a React-based medical dashboard. This project demonstrates embedded systems programming, digital signal processing, and real-time full-stack networking.
+A MAX30102 pulse sensor read over I²C by an ESP32, streaming beat data over WebSocket to a React dashboard that plots the raw IR waveform in real time.
 
-## 🚀 Key Features
-* **Precision Sensing:** Utilizes the Maxim Integrated SPO2 algorithm for filtered Heart Rate and Oxygen Saturation readings.
-* **Real-Time Visualization:** Live waveform graphing using Vite, React, and Recharts.
-* **Custom Network Stack:** Operates via an ESP32 Access Point (SoftAP), allowing direct device-to-dashboard communication without external Wi-Fi dependencies.
-* **Edge Processing:** Implements harmonic filtering on-device to reject motion artifacts and false beats.
+## What it does
 
----
+* **Sensor interface** — MAX30102 brought up over I²C at fast mode (400 kHz) on GPIO 18/19, with red and IR LED pulse amplitudes set to `0x1F`.
+* **Beat detection** — uses SparkFun's `checkForBeat()` on the raw IR channel; instantaneous BPM is computed from the interval between detected beats.
+* **Smoothing** — a 4-sample rolling mean over recent BPM values, with outliers outside 20–255 BPM rejected before they enter the buffer.
+* **Finger detection** — IR values below 50,000 are treated as "no finger present" and suppress output.
+* **Streaming** — BPM, averaged BPM, and the raw IR sample are serialized to JSON and broadcast over WebSocket every 40 ms (25 Hz).
+* **Dashboard** — React 18 + Vite + Recharts, plotting the live IR waveform.
 
-## 🛠️ Hardware Requirements
-* **Microcontroller:** ESP32 (DevKit V1)
-* **Sensor:** MAX30102 High-Sensitivity Pulse Oximeter
-* **Connections:**
-    * **SDA:** GPIO 18
-    * **SCL:** GPIO 19
-    * **VCC:** 5V (VIN) for stable Wi-Fi power draw
-    * **GND:** Common Ground
+## What it does *not* do
 
----
+Worth stating plainly, since the MAX30102 is capable of more than this firmware asks of it:
 
-## 💻 Software Setup
+* **No SpO₂.** The sensor supports it and the red channel is powered, but no ratio-of-ratios calculation is implemented. Only `getIR()` and `checkForBeat()` are used.
+* **No filtering beyond the 4-sample mean.** There is no band-pass, no notch, and no motion-artifact rejection.
+* **No measured latency.** End-to-end latency has never been instrumented.
+* **No calibration against a reference.** BPM has not been validated against a commercial monitor.
 
-### 1. Embedded Firmware (PlatformIO)
-1.  Open the project in VS Code with the **PlatformIO** extension.
-2.  Install the following libraries in `platformio.ini`:
-    * `SparkFun MAX3010x Pulse and Proximity Sensor Library`
-    * `Links2004/WebSockets`
-    * `bblanchon/ArduinoJson`
-3.  Upload the `main.cpp` code to your ESP32.
-4.  Open the Serial Monitor to confirm the Access Point is active at `192.168.4.1`.
+## Hardware
 
-### 2. Frontend Dashboard (React/Vite)
-1.  Navigate to the webapp folder:
-    ```bash
-    cd webapp/heart-rate-frontend
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Start the development server:
-    ```bash
-    npm run dev
-    ```
+* **Microcontroller:** ESP32 DevKit V1
+* **Sensor:** MAX30102 pulse oximeter breakout
+* **Wiring:** SDA → GPIO 18 · SCL → GPIO 19 · VCC → 5V (VIN) · GND → common ground
 
----
+## Setup
 
-## 📖 How to Use
-1.  **Connect to Wi-Fi:** On your computer, join the Wi-Fi network named **"ESP32_HeartMonitor"** using the password `password123`.
-2.  **Launch Dashboard:** Open your browser to the local URL provided by Vite (usually `http://localhost:5173`).
-3.  **Position Finger:** Place your finger lightly on the MAX30102 sensor. Avoid pressing hard to prevent capillary constriction.
-4.  **Wait for Calibration:** The system will collect 100 samples (approx. 10 seconds) to prime the DSP algorithm before displaying the first HR/SpO2 reading.
+### Firmware (PlatformIO)
 
----
+1. Open in VS Code with the PlatformIO extension.
+2. Dependencies in `platformio.ini`:
+   * `SparkFun MAX3010x Pulse and Proximity Sensor Library`
+   * `Links2004/WebSockets`
+   * `bblanchon/ArduinoJson`
+3. **Set your network credentials** at the top of `main.cpp`:
+   ```cpp
+   const char* ssid     = "YOUR_SSID_HERE";
+   const char* password = "YOUR_PASSWORD_HERE";
+   ```
+   The ESP32 joins an existing network in station mode. Open the serial monitor at 115200 baud after flashing to read the assigned IP address — you need it for the dashboard.
 
-## 🏗️ Project Architecture
-* **Firmware:** Written in C++ using the Arduino framework. Handles I2C communication, buffer management for the Maxim algorithm, and WebSocket broadcasting.
-* **Frontend:** Built with React 18 and Vite. Uses WebSockets for sub-100ms latency data streaming and Recharts for the IR waveform visualization.
-* **DSP:** Implements a rolling buffer to calculate the AC/DC components of Red and IR light, providing stable readings even with minor ambient light interference.
+### Dashboard (React/Vite)
+
+```bash
+cd webapp/heart-rate-frontend
+npm install
+npm run dev
+```
+
+Point the dashboard's WebSocket target at `ws://<ESP32_IP>:81`, using the IP from the serial monitor.
+
+## Usage
+
+1. Flash the firmware and note the ESP32's IP from the serial monitor.
+2. Start the dashboard and connect to the device's WebSocket on port 81.
+3. Rest a finger lightly on the sensor — pressing hard restricts capillary flow and degrades the signal.
+4. Allow several seconds for the rolling average to populate before the BPM reading settles.
+
+## Possible next steps
+
+* Implement real SpO₂ from the red/IR AC and DC components.
+* Add a 0.5–5 Hz band-pass to the IR signal ahead of beat detection.
+* Measure end-to-end latency and validate BPM against a reference oximeter.
+* Move credentials out of source into a gitignored header.
+
+## License
+
+MIT License
